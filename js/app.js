@@ -10,7 +10,7 @@
   // ---------------------------------------------------------------- Storage
   const KEY = 'workoutTracker.v1';
   function defaults() {
-    return { v: 1, settings: { unit: 'kg', introLegs: false, restTimer: true, wake: true }, sessions: [], active: null };
+    return { v: 1, settings: { unit: 'lb', introLegs: false, restTimer: true, wake: true }, sessions: [], active: null };
   }
   function normalize(d) {
     const def = defaults();
@@ -18,10 +18,20 @@
     d.settings = Object.assign(def.settings, d.settings || {});
     d.sessions = Array.isArray(d.sessions) ? d.sessions : [];
     if (d.active && !Array.isArray(d.active.ex)) d.active = null;
+    // Pounds only: convert anything logged in kilograms (1 kg = 2.20462 lb, kept to 0.1 lb).
+    d.settings.unit = 'lb';
+    d.sessions.concat(d.active ? [d.active] : []).forEach(toPounds);
     return d;
+  }
+  function toPounds(sess) {
+    if (!sess || sess.unit === 'lb') return;
+    const cv = (v) => (typeof v === 'number' && v !== 0 ? Math.round(v * 2.20462 * 10) / 10 : v);
+    (sess.ex || []).forEach((e) => (e.sets || []).forEach((st) => { ['l', 'lL', 'lR'].forEach((f) => { st[f] = cv(st[f]); }); }));
+    sess.unit = 'lb';
   }
   function load() { try { return normalize(JSON.parse(localStorage.getItem(KEY))); } catch (e) { return defaults(); } }
   let data = load();
+  save(); // store any kg-to-lb conversion right away
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(data)); return true; } catch (e) {
       toast('Could not save. Phone storage may be full: export a backup in Settings.');
@@ -406,7 +416,7 @@
     const e0 = rows[rows.length - 1].e;
     const loads = rows.map((r) => ({ d: r.s.date, y: topLoad(r.e) })).filter((p) => p.y != null && !(p.y === 0 && e0.kind !== 'assist'));
     const reps = rows.map((r) => ({ d: r.s.date, y: totalReps(r.e) }));
-    const units = [...new Set(rows.map((r) => r.s.unit))].join('/');
+    const units = 'lb';
     const mode = chartMode === 'load' && loads.length ? 'load' : 'reps';
     const c = mode === 'load'
       ? chart(loads, e0.kind === 'assist' ? 'Lowest assistance (' + units + ')' : 'Top working load (' + units + (e0.perHand ? ' per hand' : '') + ')',
@@ -454,8 +464,6 @@
   function renderSettings() {
     const S = data.settings, n = finished().length;
     show(`<div class="screen"><header class="hdr"><h1>Settings</h1></header>
-      <div class="label">Weight unit <small class="muted">(new sessions)</small></div>
-      <div class="seg"><button data-act="unit" data-v="kg" class="${S.unit === 'kg' ? 'on' : ''}">kg</button><button data-act="unit" data-v="lb" class="${S.unit === 'lb' ? 'on' : ''}">lb</button></div>
       <label class="chk"><input type="checkbox" data-act="opt" data-k="introLegs" ${S.introLegs ? 'checked' : ''}><span>Wednesday introductory volume<small><br>2 sets per leg for each unilateral exercise (13 total)</small></span></label>
       <label class="chk"><input type="checkbox" data-act="opt" data-k="restTimer" ${S.restTimer ? 'checked' : ''}><span>Rest timer after each set<small><br>Vibrates when the minimum rest is up</small></span></label>
       <label class="chk"><input type="checkbox" data-act="opt" data-k="wake" ${S.wake ? 'checked' : ''}><span>Keep screen on during a workout</span></label>
@@ -623,7 +631,6 @@
       case 'exview': return go('exercise', el.dataset.id);
       case 'htab': histTab = el.dataset.v; return render();
       case 'cmode': chartMode = el.dataset.v; return render();
-      case 'unit': data.settings.unit = el.dataset.v; save(); return render();
       case 'opt': data.settings[el.dataset.k] = el.checked; save(); return;
       case 'export': return download('workout-backup-' + isoDate(new Date()) + '.json', JSON.stringify(data), 'application/json');
       case 'import': return document.getElementById('importFile').click();

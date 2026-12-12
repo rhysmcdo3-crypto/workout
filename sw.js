@@ -1,7 +1,7 @@
 /* Service worker: caches the app so it works at the gym with no signal.
    Bump VERSION whenever any file changes so phones pick up the update.
    Only touches caches starting with "wt-" (other apps share this github.io site). */
-const VERSION = 'wt-1.0.0';
+const VERSION = 'wt-1.1.0';
 const ASSETS = [
   './', './index.html', './css/style.css', './js/plan.js', './js/app.js',
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png',
