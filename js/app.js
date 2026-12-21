@@ -10,7 +10,7 @@
   // ---------------------------------------------------------------- Storage
   const KEY = 'workoutTracker.v1';
   function defaults() {
-    return { v: 1, settings: { unit: 'lb', introLegs: false, restTimer: true, wake: true }, sessions: [], active: null };
+    return { v: 1, settings: { unit: 'lb', introLegs: false, coreUp: false, restTimer: true, wake: true }, sessions: [], active: null };
   }
   function normalize(d) {
     const def = defaults();
@@ -55,6 +55,7 @@
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const finished = () => data.sessions.filter((s) => s.end).sort((a, b) => (a.date === b.date ? a.start - b.start : a.date < b.date ? -1 : 1));
 
+  const sided = (k) => k === 'uni' || k === 'core'; // reps logged per side (rL/rR)
   function hasData(st) { return st.r != null || st.rL != null || st.rR != null || st.l != null || st.lL != null || st.lR != null; }
   function working(ex) { return ex.sets.filter((s) => !s.wu && hasData(s)); }
   function loadLabel(ex, unit) {
@@ -68,6 +69,7 @@
   }
   function fmtSet(st, ex, unit) {
     const rir = st.rir != null ? ' @' + fmtN(st.rir) : '';
+    if (ex.kind === 'core') return 'L ' + (st.rL == null ? '–' : fmtN(st.rL)) + ' / R ' + (st.rR == null ? '–' : fmtN(st.rR));
     if (ex.kind === 'uni') {
       const side = (l, r) => (r == null ? '–' : fmtN(r)) + (l ? '×' + fmtLoad(l, ex, unit) : l === 0 ? ' BW' : '');
       return 'L ' + side(st.lL, st.rL) + ' / R ' + side(st.lR, st.rR) + rir;
@@ -88,13 +90,17 @@
 
   function hint(ex, sess) {
     const pv = previous(ex.id, sess);
-    if (!pv) return { cls: '', text: 'No history yet. Find a comfortable, symptom-tolerated load and record a baseline.' };
+    if (!pv) return { cls: '', text: ex.kind === 'core' ? 'No history yet. Find a controlled, symptom-free range and record a baseline.'
+      : 'No history yet. Find a comfortable, symptom-tolerated load and record a baseline.' };
     const ws = working(pv.e), top = ex.reps[1];
     const worse = pv.s.sym && pv.s.sym.during === 'worse' || pv.s.next && pv.s.next.status === 'worse';
     if (worse) return { cls: 'warn', text: 'Back or leg symptoms were worse after that session. Hold or reduce load or volume today.' };
     const allTop = ws.length >= (pv.e.planned || ex.sets) && ws.every((s) =>
-      ex.kind === 'uni' ? (s.rL || 0) >= top && (s.rR || 0) >= top : (s.r || 0) >= top);
+      sided(ex.kind) ? (s.rL || 0) >= top && (s.rR || 0) >= top : (s.r || 0) >= top);
     const uniNote = ex.kind === 'uni' ? ' Change one thing at a time (depth, reps, sets or load), only if symptoms stayed at baseline for 24 h.' : '';
+    if (ex.kind === 'core') return allTop
+      ? { cls: 'up', text: 'Every round hit ' + top + ' per side. Build control and range before adding reps or difficulty.' }
+      : { cls: '', text: 'Slow, controlled reps; shorten the range or end the set if form slips.' };
     if (allTop) {
       if (ex.kind === 'assist') return { cls: 'up', text: 'Every set hit ' + top + '. Try slightly less assistance and work back up from ' + ex.reps[0] + '.' };
       return { cls: 'up', text: 'Every set hit ' + top + '. Add the smallest weight step and work back up from ' + ex.reps[0] + '.' + uniNote };
@@ -115,8 +121,12 @@
   }
   function plannedSets(day, id) {
     const d = EX[id];
-    return day.id === 'wed' && d.introSets && data.settings.introLegs ? d.introSets : d.sets;
+    if (day.sets && day.sets[id] != null) return day.sets[id];
+    if (day.id === 'wed' && d.introSets && data.settings.introLegs) return d.introSets;
+    if (d.upSets && data.settings.coreUp) return d.upSets;
+    return d.sets;
   }
+  const setsText = (e) => (e.optional && e.maxSets ? e.sets + '–' + e.maxSets : String(e.sets));
   function newSession(dayId) {
     const day = dayById(dayId);
     const s = { id: uid(), day: day.id, title: day.title, date: isoDate(new Date()), start: Date.now(), end: null,
@@ -226,6 +236,10 @@
     const label = st.wu ? 'W' : String(wIdx + 1);
     const tick = `<button class="tick ${st.done ? 'on' : ''}" data-act="tick" data-ei="${ei}" data-si="${si}" aria-label="Set done">✓</button>`;
     const del = `<button class="x" data-act="delset" data-ei="${ei}" data-si="${si}" aria-label="Remove set">×</button>`;
+    if (ex.kind === 'core') {
+      return `<div class="set ${st.wu ? 'wu' : ''} ${st.done ? 'done' : ''}"><span class="n">${label}</span>
+      ${inp('rL', st.rL, ph.rL, ei, si)}${inp('rR', st.rR, ph.rR, ei, si)}<span></span>${tick}${del}</div>`;
+    }
     if (ex.kind === 'uni') {
       return `<div class="set uni ${st.wu ? 'wu' : ''} ${st.done ? 'done' : ''}"><span class="n">${label}</span>
         <span class="side">L</span>${inp('lL', st.lL, ph.lL, ei, si)}${inp('rL', st.rL, ph.rL, ei, si)}
@@ -242,12 +256,14 @@
     const wu = ex.sets.map((s, i) => [s, i]).filter(([s]) => s.wu);
     const wk = ex.sets.map((s, i) => [s, i]).filter(([s]) => !s.wu);
     const unit = sess.unit;
-    const head = ex.kind === 'uni'
+    const head = ex.kind === 'core'
+      ? '<div class="set head"><span></span><span>Left reps</span><span>Right reps</span><span></span></div>'
+      : ex.kind === 'uni'
       ? `<div class="set head uni"><span></span><span></span><span>${esc(loadLabel(ex, unit))}</span><span>Reps</span><span>RIR</span></div>`
       : `<div class="set head"><span></span><span>${esc(loadLabel(ex, unit))}</span><span>Reps</span><span>RIR</span></div>`;
     return `<section class="card ex" id="ex-${ei}">
       <div class="ex-h"><h2>${esc(ex.name)}</h2><button class="link" data-act="cue" data-id="${esc(ex.id)}">${openCue[ex.id] ? 'Hide' : 'Cue'}</button></div>
-      <p class="rx">${ex.planned} × ${ex.reps[0]}–${ex.reps[1]}${ex.kind === 'uni' ? ' per leg' : ''} · RIR ${esc(ex.rir)} · rest ${restText(ex.rest)}</p>
+      <p class="rx">${ex.planned} × ${ex.reps[0]}–${ex.reps[1]}${ex.kind === 'uni' ? ' per leg' : ex.kind === 'core' ? ' per side' : ''}${ex.kind === 'core' ? '' : ' · RIR ' + esc(ex.rir)} · rest ${restText(ex.rest)}</p>
       ${openCue[ex.id] && def.cue ? `<p class="cue">${esc(def.cue)}</p>` : ''}
       ${pv ? `<p class="last">Last (${fmtDate(pv.s.date, { day: 'numeric', month: 'short' })}): ${working(pv.e).map((s) => esc(fmtSet(s, pv.e, pv.s.unit))).join(' · ')}</p>` : ''}
       <p class="hint ${h.cls}">${esc(h.text)}</p>
@@ -274,7 +290,7 @@
         <p class="small warn">${esc(P.PRECAUTION)}</p></details>` : ''}
       ${!live ? `<label class="card mini">Date <input type="date" data-f="date" value="${esc(sess.date)}"></label>` : ''}
       ${sess.ex.map((e, i) => exCard(e, sess, i)).join('')}
-      ${optional.map((id) => `<button class="row-btn opt" data-act="addopt" data-id="${id}">+ Optional: <b>${esc(EX[id].name)}</b><span>${EX[id].sets}–3 × ${EX[id].reps.join('–')}</span></button>`).join('')}
+      ${optional.map((id) => `<button class="row-btn opt" data-act="addopt" data-id="${id}">+ Optional: <b>${esc(EX[id].name)}</b><span>${setsText(EX[id])} × ${EX[id].reps.join('–')}</span></button>`).join('')}
       <button class="row-btn" data-act="addex">+ Add another exercise or swap</button>
       <section class="card"><h2>Back and leg symptoms</h2>
         <p class="small muted">During training, compared with your usual baseline</p>
@@ -302,7 +318,7 @@
     const sheet = document.createElement('div');
     sheet.className = 'sheet';
     sheet.innerHTML = `<div class="sheet-in"><div class="hdr"><h2>Add exercise</h2><button class="pill" data-act="closesheet">Close</button></div>
-      ${groups.map(([g, ids]) => `<h3>${g}</h3>` + ids.map((id) => `<button class="row-btn" data-act="pick" data-id="${id}">${esc(EX[id].name)}<span>${EX[id].sets} × ${EX[id].reps.join('–')}${EX[id].kind === 'uni' ? '/leg' : ''}</span></button>`).join('')).join('')}
+      ${groups.map(([g, ids]) => `<h3>${g}</h3>` + ids.map((id) => `<button class="row-btn" data-act="pick" data-id="${id}">${esc(EX[id].name)}<span>${EX[id].sets} × ${EX[id].reps.join('–')}${EX[id].kind === 'uni' ? '/leg' : EX[id].kind === 'core' ? '/side' : ''}</span></button>`).join('')).join('')}
       ${custom.length ? '<h3>Your exercises</h3>' + custom.map((id) => `<button class="row-btn" data-act="pick" data-id="${esc(id)}">${esc(lookupName(id))}</button>`).join('') : ''}
       <h3>New exercise</h3>
       <input id="cname" placeholder="Exercise name">
@@ -393,7 +409,7 @@
     if (!vals.length) return null;
     return e.kind === 'assist' ? Math.min(...vals) : Math.max(...vals);
   }
-  function totalReps(e) { return working(e).reduce((n, s) => n + (e.kind === 'uni' ? (s.rL || 0) + (s.rR || 0) : s.r || 0), 0); }
+  function totalReps(e) { return working(e).reduce((n, s) => n + (sided(e.kind) ? (s.rL || 0) + (s.rR || 0) : s.r || 0), 0); }
   function bestSet(e) {
     const ws = working(e), t = topLoad(e);
     const cand = ws.filter((s) => t == null || (e.kind === 'uni' ? s.lL === t || s.lR === t : s.l === t));
@@ -421,7 +437,7 @@
     const c = mode === 'load'
       ? chart(loads, e0.kind === 'assist' ? 'Lowest assistance (' + units + ')' : 'Top working load (' + units + (e0.perHand ? ' per hand' : '') + ')',
         e0.kind === 'assist' ? 'Lower is stronger' : 'Heaviest working set each session')
-      : chart(reps, 'Total working reps', e0.kind === 'uni' ? 'Both legs added together' : 'All working sets added together');
+      : chart(reps, 'Total working reps', e0.kind === 'uni' ? 'Both legs added together' : e0.kind === 'core' ? 'Both sides added together' : 'All working sets added together');
     const h = hint(e0, { end: Date.now() + 1, date: '9999-12-31', start: 0 });
     show(`<div class="screen"><header class="hdr"><h1 class="sm">${esc(e0.name)}</h1></header>
       <div class="seg"><button data-act="cmode" data-v="load" class="${mode === 'load' ? 'on' : ''}" ${loads.length ? '' : 'disabled'}>Load</button>
@@ -443,14 +459,16 @@
   function renderPlan() {
     const days = DAYS.map((d) => `<section class="card"><h2>${d.name}: ${esc(d.title)} <small>${esc(d.emphasis)}</small></h2>
       <p class="small">${esc(d.goal)}</p><p class="small muted">Warm-up: ${esc(d.warmup)}</p>
-      ${d.ex.map((id) => { const e = EX[id]; return `<div class="pl"><b>${esc(e.name)}${e.optional ? ' (optional)' : ''}</b>
-        <span>${d.id === 'wed' && e.introSets ? `${e.sets} (intro ${e.introSets})` : e.optional ? e.sets + '–3' : e.sets} × ${e.reps.join('–')}${e.kind === 'uni' ? ' per leg' : ''} · RIR ${e.rir} · rest ${restText(e.rest)}</span>
+      ${d.ex.map((id) => { const e = EX[id]; const n = d.sets && d.sets[id] != null ? d.sets[id] : e.sets; return `<div class="pl"><b>${esc(e.name)}${e.optional ? ' (optional)' : ''}</b>
+        <span>${d.id === 'wed' && e.introSets ? `${e.sets} (intro ${e.introSets})` : e.upSets && n === e.sets ? `${n} → ${e.upSets}` : e.optional ? setsText(e) : n} × ${e.reps.join('–')}${e.kind === 'uni' ? ' per leg' : e.kind === 'core' ? ' per side' : ''}${e.kind === 'core' ? '' : ' · RIR ' + e.rir} · rest ${restText(e.rest)}</span>
         <small>${esc(e.cue)}</small></div>`; }).join('')}</section>`).join('');
     show(`<div class="screen"><header class="hdr"><h1>Plan v${P.VERSION}</h1></header>
       <section class="card warnbox"><h2>Spine precaution</h2><p class="small">${esc(P.PRECAUTION)}</p></section>
       <section class="card"><h2>Effort and progression</h2><ul class="small">
         <li>Upper body: finish working sets around <b>1–2 RIR</b>. Occasional last-set failure on stable isolation moves is fine; never grind or fail free-weight presses.</li>
-        <li>Optional shoulder press <b>2–3 RIR</b>. Unilateral leg work about <b>3 RIR</b>, no failure.</li>
+        <li>Towel pull-ups and the optional shoulder press <b>2–3 RIR</b>. Unilateral leg work about <b>3 RIR</b>, no failure.</li>
+        <li>Core (dead bugs, bird dogs) <b>after lifting</b> on Tuesday and Thursday: submaximal stability rounds, never to failure. Add control and range before reps. Watch symptoms for 24 hours.</li>
+        <li>Weeks 3–4: keep the towel pull-up trial at one set per day; review Friday, towel pull-up tolerance and forearm/quad priorities at the end of week 4.</li>
         <li><b>Double progression:</b> add reps within the range; once every working set hits the top with clean form, add the smallest weight step and return toward the bottom of the range.</li>
         <li>Weeks 5–6: add reps before load. Weeks 7–8: add load in small steps when all sets hit the top without technique changes or symptoms.</li>
         <li>Warm-up sets are extra and should stay easy. Target 45–60 minutes per session.</li>
@@ -465,6 +483,7 @@
     const S = data.settings, n = finished().length;
     show(`<div class="screen"><header class="hdr"><h1>Settings</h1></header>
       <label class="chk"><input type="checkbox" data-act="opt" data-k="introLegs" ${S.introLegs ? 'checked' : ''}><span>Wednesday introductory volume<small><br>2 sets per leg for each unilateral exercise (13 total)</small></span></label>
+      <label class="chk"><input type="checkbox" data-act="opt" data-k="coreUp" ${S.coreUp ? 'checked' : ''}><span>Thursday core: 4 rounds each<small><br>Turn on once 3 rounds of dead bugs and bird dogs are consistently tolerated</small></span></label>
       <label class="chk"><input type="checkbox" data-act="opt" data-k="restTimer" ${S.restTimer ? 'checked' : ''}><span>Rest timer after each set<small><br>Vibrates when the minimum rest is up</small></span></label>
       <label class="chk"><input type="checkbox" data-act="opt" data-k="wake" ${S.wake ? 'checked' : ''}><span>Keep screen on during a workout</span></label>
       <h3>Your data</h3>
@@ -491,10 +510,10 @@
       for (const st of e.sets) {
         if (!hasData(st)) continue;
         const no = st.wu ? ++u : ++w;
-        const basis = e.kind === 'assist' ? 'assistance' : e.perHand ? 'per hand' : 'total';
+        const basis = e.kind === 'assist' ? 'assistance' : e.kind === 'core' ? 'bodyweight' : e.perHand ? 'per hand' : 'total';
         const base = [s.date, s.title, e.name, st.wu ? 'warm-up' : 'working', no];
         const tail = [st.rir, e.note, s.sym.during, s.sym.note, s.next.status, s.next.note, s.note, Math.round((s.end - s.start) / 60000)];
-        if (e.kind === 'uni') {
+        if (sided(e.kind)) {
           rows.push(base.concat(['L', st.lL, s.unit, basis, st.rL], tail));
           rows.push(base.concat(['R', st.lR, s.unit, basis, st.rR], tail));
         } else rows.push(base.concat(['', st.l, s.unit, basis, st.r], tail));
@@ -566,8 +585,8 @@
         if (!st.done) {
           const wIdx = ex.sets.filter((s) => !s.wu).indexOf(st);
           const ph = placeholder(ex, sess, wIdx, st.wu);
-          for (const f of ex.kind === 'uni' ? ['lL', 'rL', 'lR', 'rR', 'rir'] : ['l', 'r', 'rir']) if (st[f] == null && ph[f] != null) st[f] = ph[f];
-          if (ex.kind === 'uni' ? st.rL == null && st.rR == null : st.r == null) return toast('Enter the reps first.');
+          for (const f of ex.kind === 'core' ? ['rL', 'rR'] : ex.kind === 'uni' ? ['lL', 'rL', 'lR', 'rR', 'rir'] : ['l', 'r', 'rir']) if (st[f] == null && ph[f] != null) st[f] = ph[f];
+          if (sided(ex.kind) ? st.rL == null && st.rR == null : st.r == null) return toast('Enter the reps first.');
           st.done = true;
           if (screen === 'session') startRest(ex);
         } else st.done = false;
@@ -585,7 +604,13 @@
         if (working(ex).length && !confirm('Remove ' + ex.name + ' and its logged sets from this session?')) return;
         sess.ex.splice(+el.dataset.ei, 1); save(); return render();
       case 'perhand': ex.perHand = el.checked; save(); return;
-      case 'addopt': sess.ex.push(exInstance(el.dataset.id)); save(); render(); return scrollToEx(sess.ex.length - 1);
+      case 'addopt': {
+        // Insert at its place in the day's order (e.g. the optional press goes before core work)
+        const order = (dayById(sess.day) || { ex: [] }).ex, pos = order.indexOf(el.dataset.id);
+        let at = sess.ex.findIndex((x) => order.indexOf(x.id) > pos);
+        if (at < 0) at = sess.ex.length;
+        sess.ex.splice(at, 0, exInstance(el.dataset.id)); save(); render(); return scrollToEx(at);
+      }
       case 'addex': return renderPicker();
       case 'closesheet': document.querySelector('.sheet')?.remove(); return;
       case 'pick': {
