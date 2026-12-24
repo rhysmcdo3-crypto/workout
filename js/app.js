@@ -10,7 +10,7 @@
   // ---------------------------------------------------------------- Storage
   const KEY = 'workoutTracker.v1';
   function defaults() {
-    return { v: 1, settings: { unit: 'lb', introLegs: false, coreUp: false, restTimer: true, wake: true }, sessions: [], active: null };
+    return { v: 1, settings: { unit: 'lb', introLegs: false, restTimer: true, wake: true }, sessions: [], active: null };
   }
   function normalize(d) {
     const def = defaults();
@@ -101,6 +101,11 @@
     if (ex.kind === 'core') return allTop
       ? { cls: 'up', text: 'Every round hit ' + top + ' per side. Build control and range before adding reps or difficulty.' }
       : { cls: '', text: 'Slow, controlled reps; shorten the range or end the set if form slips.' };
+    const minRir = parseInt(ex.rir, 10); // '1–2' -> 1, '3+' -> 3; sets without a recorded RIR don't hold progress back
+    if (allTop && ws.some((s) => s.rir != null && s.rir < minRir)) {
+      return { cls: '', text: 'Every set hit ' + top + ', but with less than ' + minRir + ' RIR. Repeat this ' + (ex.kind === 'assist' ? 'assistance' : 'load') +
+        ' until it leaves ' + ex.rir + ' in reserve, then progress.' };
+    }
     if (allTop) {
       if (ex.kind === 'assist') return { cls: 'up', text: 'Every set hit ' + top + '. Try slightly less assistance and work back up from ' + ex.reps[0] + '.' };
       return { cls: 'up', text: 'Every set hit ' + top + '. Add the smallest weight step and work back up from ' + ex.reps[0] + '.' + uniNote };
@@ -122,11 +127,9 @@
   function plannedSets(day, id) {
     const d = EX[id];
     if (day.sets && day.sets[id] != null) return day.sets[id];
-    if (day.id === 'wed' && d.introSets && data.settings.introLegs) return d.introSets;
-    if (d.upSets && data.settings.coreUp) return d.upSets;
+    if (d.introSets && data.settings.introLegs) return d.introSets;
     return d.sets;
   }
-  const setsText = (e) => (e.optional && e.maxSets ? e.sets + '–' + e.maxSets : String(e.sets));
   function newSession(dayId) {
     const day = dayById(dayId);
     const s = { id: uid(), day: day.id, title: day.title, date: isoDate(new Date()), start: Date.now(), end: null,
@@ -290,7 +293,7 @@
         <p class="small warn">${esc(P.PRECAUTION)}</p></details>` : ''}
       ${!live ? `<label class="card mini">Date <input type="date" data-f="date" value="${esc(sess.date)}"></label>` : ''}
       ${sess.ex.map((e, i) => exCard(e, sess, i)).join('')}
-      ${optional.map((id) => `<button class="row-btn opt" data-act="addopt" data-id="${id}">+ Optional: <b>${esc(EX[id].name)}</b><span>${setsText(EX[id])} × ${EX[id].reps.join('–')}</span></button>`).join('')}
+      ${optional.map((id) => `<button class="row-btn opt" data-act="addopt" data-id="${id}">+ Optional: <b>${esc(EX[id].name)}</b><span>${EX[id].sets} × ${EX[id].reps.join('–')}</span></button>`).join('')}
       <button class="row-btn" data-act="addex">+ Add another exercise or swap</button>
       <section class="card"><h2>Back and leg symptoms</h2>
         <p class="small muted">During training, compared with your usual baseline</p>
@@ -301,7 +304,7 @@
         <textarea data-f="nextnote" rows="2" placeholder="Next-day notes">${esc(sess.next.note)}</textarea>
       </section>
       <section class="card"><h2>Session notes</h2>
-        <textarea data-f="snote" rows="2" placeholder="Energy, sleep, deviations from the plan">${esc(sess.note)}</textarea>
+        <textarea data-f="snote" rows="2" placeholder="Energy, sleep, soreness, skipped sets and why">${esc(sess.note)}</textarea>
         ${!live && sess.end ? `<p class="small muted">Duration ${dur(sess.end - sess.start)}</p>` : ''}</section>
       ${live ? '<button class="big primary" data-act="finish">Finish workout</button><button class="danger" data-act="discard">Discard this session</button>'
         : `<button class="danger" data-act="delsess" data-id="${sess.id}">Delete this session</button>`}
@@ -460,19 +463,20 @@
     const days = DAYS.map((d) => `<section class="card"><h2>${d.name}: ${esc(d.title)} <small>${esc(d.emphasis)}</small></h2>
       <p class="small">${esc(d.goal)}</p><p class="small muted">Warm-up: ${esc(d.warmup)}</p>
       ${d.ex.map((id) => { const e = EX[id]; const n = d.sets && d.sets[id] != null ? d.sets[id] : e.sets; return `<div class="pl"><b>${esc(e.name)}${e.optional ? ' (optional)' : ''}</b>
-        <span>${d.id === 'wed' && e.introSets ? `${e.sets} (intro ${e.introSets})` : e.upSets && n === e.sets ? `${n} → ${e.upSets}` : e.optional ? setsText(e) : n} × ${e.reps.join('–')}${e.kind === 'uni' ? ' per leg' : e.kind === 'core' ? ' per side' : ''}${e.kind === 'core' ? '' : ' · RIR ' + e.rir} · rest ${restText(e.rest)}</span>
+        <span>${n} × ${e.reps.join('–')}${e.kind === 'uni' ? ' per leg' : e.kind === 'core' ? ' per side' : ''}${e.kind === 'core' ? '' : ' · RIR ' + e.rir} · rest ${restText(e.rest)}</span>
         <small>${esc(e.cue)}</small></div>`; }).join('')}</section>`).join('');
     show(`<div class="screen"><header class="hdr"><h1>Plan v${P.VERSION}</h1></header>
       <section class="card warnbox"><h2>Spine precaution</h2><p class="small">${esc(P.PRECAUTION)}</p></section>
       <section class="card"><h2>Effort and progression</h2><ul class="small">
-        <li>Upper body: finish working sets around <b>1–2 RIR</b>. Occasional last-set failure on stable isolation moves is fine; never grind or fail free-weight presses.</li>
-        <li>Towel pull-ups and the optional shoulder press <b>2–3 RIR</b>. Unilateral leg work about <b>3 RIR</b>, no failure.</li>
-        <li>Core (dead bugs, bird dogs) <b>after lifting</b> on Tuesday and Thursday: submaximal stability rounds, never to failure. Add control and range before reps. Watch symptoms for 24 hours.</li>
-        <li>Weeks 3–4: keep the towel pull-up trial at one set per day; review Friday, towel pull-up tolerance and forearm/quad priorities at the end of week 4.</li>
-        <li><b>Double progression:</b> add reps within the range; once every working set hits the top with clean form, add the smallest weight step and return toward the bottom of the range.</li>
-        <li>Weeks 5–6: add reps before load. Weeks 7–8: add load in small steps when all sets hit the top without technique changes or symptoms.</li>
+        <li><b>Weekly volume:</b> 60 lifting sets plus 10 core rounds. Optional shoulder press (2 sets) and Y-raises (2 sets) take it to 64 at most; drop them first when time or recovery is short.</li>
+        <li>Upper body and machine leg work: finish sets around <b>1–2 RIR</b>. Occasional last-set failure on stable isolation moves is fine but not needed.</li>
+        <li>Split squats and reverse lunges <b>3+ RIR</b>. Towel pull-ups and the optional shoulder press <b>2–3 RIR</b>. Never fail these or free-weight presses.</li>
+        <li>Core (dead bugs, bird dogs) <b>after lifting</b> on Tuesday and Thursday: submaximal stability rounds. Prioritize control rather than adding reps or rounds.</li>
+        <li><b>Double progression:</b> add reps within the range; once every working set hits the top at the target RIR without aggravating symptoms, add the smallest weight step (or use less assistance) and return toward the bottom of the range.</li>
+        <li>Legs: progress only when the work is well tolerated during the session and for the next 24 hours. If the full amount is too much, switch on reduced split squats and lunges in Settings.</li>
         <li>Warm-up sets are extra and should stay easy. Target 45–60 minutes per session.</li>
-        <li>Don't force five days: if sleep, energy, shoulders or back/leg symptoms deteriorate, cut Friday volume or add a midweek rest day.</li></ul></section>
+        <li>Don't force five days: if sleep, energy, performance, shoulders, tendons or back/leg symptoms deteriorate, cut volume or take a midweek rest day.</li>
+        <li><b>Review after 4–6 weeks:</b> completed volume, lateral-raise and towel pull-up tolerance, leg work and next-day symptoms, session length, RIR.</li></ul></section>
       ${days}
       <section class="card"><h2>Saturday and Sunday: Rest</h2><p class="small">Comfortable walking, ordinary activity or gentle mobility is fine if it doesn't worsen symptoms.</p></section>
     </div>`);
@@ -482,8 +486,7 @@
   function renderSettings() {
     const S = data.settings, n = finished().length;
     show(`<div class="screen"><header class="hdr"><h1>Settings</h1></header>
-      <label class="chk"><input type="checkbox" data-act="opt" data-k="introLegs" ${S.introLegs ? 'checked' : ''}><span>Wednesday introductory volume<small><br>2 sets per leg for each unilateral exercise (13 total)</small></span></label>
-      <label class="chk"><input type="checkbox" data-act="opt" data-k="coreUp" ${S.coreUp ? 'checked' : ''}><span>Thursday core: 4 rounds each<small><br>Turn on once 3 rounds of dead bugs and bird dogs are consistently tolerated</small></span></label>
+      <label class="chk"><input type="checkbox" data-act="opt" data-k="introLegs" ${S.introLegs ? 'checked' : ''}><span>Reduced split squats and lunges<small><br>2 sets per leg instead of 3 on Wednesday and Friday</small></span></label>
       <label class="chk"><input type="checkbox" data-act="opt" data-k="restTimer" ${S.restTimer ? 'checked' : ''}><span>Rest timer after each set<small><br>Vibrates when the minimum rest is up</small></span></label>
       <label class="chk"><input type="checkbox" data-act="opt" data-k="wake" ${S.wake ? 'checked' : ''}><span>Keep screen on during a workout</span></label>
       <h3>Your data</h3>
