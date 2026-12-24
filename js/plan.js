@@ -1,65 +1,67 @@
-/* Five-Day Hypertrophy plan, version 1.4 (December 20, 2026).
+/* Five-Day Hypertrophy plan, version 1.5 (December 23, 2026).
    Prescriptions only: sets and rep ranges are targets, not records. */
 (function () {
   'use strict';
   // kind: 'std' = load x reps, 'uni' = per-side load and reps, 'assist' = pull-up assistance (less is harder),
   //       'core' = bodyweight rounds, reps per side (no load or RIR)
   // db: dumbbell exercise, so load defaults to "per hand"
-  // maxSets: optional exercises shown as "sets–maxSets"; upSets: sets once the progression setting is on
-  const C = [120, 180], I = [60, 120]; // Friday guidance: compound 2-3 min, isolation 60-120 s
+  // sets: default count (DAYS can override it per day); introSets: count while the reduced unilateral setting is on
+  const C = [120, 180], I = [60, 120]; // compound 2-3 min, isolation 60-120 s
   const EX = {
     pullup: { name: 'Assisted pull-ups, palms out', kind: 'assist', sets: 3, reps: [6, 10], rest: C, rir: '1–2',
       cue: 'Controlled movement; gradually use less assistance as you get stronger.' },
     towel: { name: 'Towel pull-ups (assisted as needed)', kind: 'assist', sets: 1, reps: [6, 10], rest: [120, 120], rir: '2–3',
-      cue: 'Grip and forearm trial. Sturdy towel draped securely over a stable bar; controlled reps, no swinging, grinding or grip failure. ' +
-        'Rest about 2 min. Do it right after regular pull-ups, or move it to the end if grip fatigue hurts later rows or pulldowns. ' +
-        'Stop if the towel slips or elbow, wrist, finger or tendon discomfort develops. No extra sets before the four-week review.' },
+      cue: 'After the other pulling work, to save grip for it. Sturdy towel draped securely over a stable bar; assistance as needed, ' +
+        'no swinging or grip failure. Stop if grip fails or the towel slips. Reduce or skip if elbow, wrist, finger or tendon ' +
+        'discomfort develops. No extra sets before the 4–6 week review.' },
     row: { name: 'Seated cable rows', kind: 'std', sets: 3, reps: [8, 12], rest: C, rir: '1–2',
-      cue: 'Stable torso; avoid leaning or jerking to finish reps.' },
+      cue: 'Stable torso; do not lean back or jerk the weight to finish reps.' },
     sapd: { name: 'Straight-arm cable pulldowns', kind: 'std', sets: 3, reps: [10, 15], rest: I, rir: '1–2',
-      cue: 'Isolate lats without relying on biceps or body swing.' },
-    rearfly: { name: 'Chest-supported back/reverse flys', kind: 'std', db: true, sets: 3, reps: [12, 20], rest: I, rir: '1–2',
-      cue: 'Rear delts and mid-back; keep chest supported.' },
-    yraise: { name: 'Incline Y-raises', kind: 'std', db: true, sets: 2, maxSets: 3, reps: [12, 20], rest: I, rir: '1–2', optional: true,
-      cue: 'Light weights. Lower traps and shoulder-blade upward rotation. 2–3 sets if recovery permits.' },
+      cue: 'Isolate lats without torso swing.' },
+    rearfly: { name: 'Chest-supported reverse flys', kind: 'std', db: true, sets: 3, reps: [10, 15], rest: [75, 120], rir: '1–2',
+      cue: 'Keep chest supported; controlled arm motion without twisting or swinging.' },
+    yraise: { name: 'Incline Y-raises', kind: 'std', db: true, sets: 2, reps: [12, 20], rest: I, rir: '1–2', optional: true,
+      cue: 'Light dumbbells; shoulder-blade control, not load. Monday or Wednesday, not both, if time and recovery permit.' },
     bench: { name: 'Bench press', kind: 'std', sets: 3, reps: [6, 10], rest: C, rir: '1–2',
-      cue: 'Comfortable, controlled setup; do not force a large low-back arch. No grinding reps; do not fail free-weight presses.' },
+      cue: 'Comfortable, controlled setup; do not force a large low-back arch. No grinding reps; do not fail free-weight presses. ' +
+        'With dumbbells, tick "Load is per hand". The chest-press machine is a swap, not extra sets.' },
     incdb: { name: 'Incline dumbbell press', kind: 'std', db: true, sets: 3, reps: [8, 12], rest: C, rir: '1–2',
-      cue: 'Low incline, about 15–30°, to emphasize upper chest.' },
+      cue: 'Low incline, about 15–30°, in a stable supported position.' },
     dbfly: { name: 'Dumbbell flys', kind: 'std', db: true, sets: 3, reps: [10, 15], rest: I, rir: '1–2',
-      cue: 'Controlled range; do not overstretch shoulders.' },
-    chestopt: { name: 'Machine chest press or push-ups', kind: 'std', sets: 2, maxSets: 3, reps: [8, 15], rest: I, rir: '1–2', optional: true,
-      cue: 'Extra pressing volume, 2–3 sets, only if comfortable.' },
+      cue: 'Controlled range; do not overstretch the shoulder or trade technique for load.' },
     splitsq: { name: 'Supported stationary split squat', kind: 'uni', sets: 3, introSets: 2, reps: [10, 15], rest: [90, 120], rir: '3+',
-      cue: 'Hold a rack or rail. Staggered stance, pelvis square, front foot flat. Descend under control (2–3 s) without forcing depth.' },
-    revlunge: { name: 'Reverse lunge (supported if needed)', kind: 'uni', sets: 3, introSets: 2, reps: [10, 12], rest: [90, 120], rir: '3+',
-      cue: 'Step back a comfortable distance and lower smoothly. Avoid twisting, low-back arching or an unstable landing.' },
-    hipabd: { name: 'Seated hip abduction machine', kind: 'std', sets: 2, reps: [15, 20], rest: [60, 90], rir: '1–2',
-      cue: 'Gluteus medius and minimus. Seat and backrest comfortable, pelvis stable, torso supported. Move thighs outward smoothly; ' +
-        'no rocking, leaning or forcing end range. Add an optional third set (+ Set) only once it is consistently symptom-tolerated.' },
+      cue: 'Hold a rack or rail. Staggered stance, pelvis square, front foot flat. Descend under control (2–3 s). A small hip-driven forward lean is fine; do not force depth.' },
+    revlunge: { name: 'Reverse lunge (supported as needed)', kind: 'uni', sets: 3, introSets: 2, reps: [10, 12], rest: [90, 120], rir: '3+',
+      cue: 'First on Friday so fatigue does not crowd it out. Comfortable step back, lower smoothly, hand support as needed. ' +
+        'Avoid twisting, excessive arching or unstable landings; stop before grinding.' },
+    hipabd: { name: 'Seated hip abduction machine', kind: 'std', sets: 2, reps: [10, 15], rest: [60, 90], rir: '1–2',
+      cue: 'Supported, comfortable position and controlled range; no rocking, jerking or forcing end range.' },
     legcurl: { name: 'Leg curl machine (seated or lying)', kind: 'std', sets: 3, reps: [10, 15], rest: [90, 120], rir: '1–2',
       cue: 'Seated or lying according to symptom tolerance; keep hips and pelvis stable.' },
-    adductor: { name: 'Hip adductor machine', kind: 'std', sets: 2, reps: [12, 15], rest: [60, 90], rir: '1–2',
+    adductor: { name: 'Hip adductor machine', kind: 'std', sets: 2, reps: [10, 15], rest: [60, 90], rir: '1–2',
       cue: 'Bring thighs inward without jerking or forcing an extreme range.' },
-    calf: { name: 'Seated calf raise', kind: 'std', sets: 2, reps: [15, 20], rest: [60, 90], rir: '1–2',
-      cue: 'Comfortable setup and controlled ankle movement.' },
-    latraise: { name: 'Machine lateral raise', kind: 'std', sets: 3, reps: [12, 20], rest: [75, 120], rir: '1–3',
-      cue: 'Ribs over pelvis, torso still. Raise roughly toward shoulder level; no rocking or leaning back.' },
-    revpec: { name: 'Reverse pec deck', kind: 'std', sets: 3, reps: [12, 20], rest: [75, 120], rir: '1–3',
-      cue: 'Chest against the support; move the upper arms outward without twisting or yanking.' },
-    shpress: { name: 'Back-supported shoulder-press machine', kind: 'std', sets: 2, reps: [8, 12], rest: [110, 130], rir: '2–3', optional: true,
-      cue: 'Only if the backrest is comfortable and you can press without a forced lumbar arch or leg drive. Keep at 2 sets.' },
-    deadbug: { name: 'Dead bug', kind: 'core', sets: 3, upSets: 4, reps: [8, 10], rest: [30, 60], rir: '–',
+    calf: { name: 'Seated calf raises', kind: 'std', sets: 2, reps: [10, 15], rest: [60, 90], rir: '1–2',
+      cue: 'Comfortable seated setup and controlled ankle movement; do not force a position that aggravates the back.' },
+    latraise: { name: 'Machine lateral raises', kind: 'std', sets: 3, reps: [10, 15], rest: [75, 120], rir: '1–2',
+      cue: 'Adjust seat and pads. Ribs over pelvis, no torso momentum; raise roughly toward shoulder height. ' +
+        'If 6 sets a week is too much, do 2 sets on one of the two days and build back up.' },
+    revpec: { name: 'Reverse pec deck', kind: 'std', sets: 3, reps: [10, 15], rest: [75, 120], rir: '1–2',
+      cue: 'Keep chest supported; move arms outward without yanking or twisting. Swap for chest-supported reverse flys if the machine is taken.' },
+    shpress: { name: 'Back-supported shoulder-press machine', kind: 'std', sets: 2, reps: [8, 12], rest: [120, 120], rir: '2–3', optional: true,
+      cue: 'Only if the backrest is comfortable and you can press without a forced lumbar arch or large leg drive. Before core. Skip if symptoms arise.' },
+    deadbug: { name: 'Dead bug', kind: 'core', sets: 3, reps: [8, 10], rest: [30, 60], rir: '–',
       cue: 'Supine, knees bent, arms up. Keep a comfortable, stable lumbar position while slowly extending the opposite arm and leg, ' +
         'only as far as you can without arching or symptoms. Start with heel taps or one limb if needed. Breathe normally; no maximal bracing.' },
-    birddog: { name: 'Bird dog', kind: 'core', sets: 3, upSets: 4, reps: [8, 10], rest: [30, 60], rir: '–',
+    birddog: { name: 'Bird dog', kind: 'core', sets: 3, reps: [8, 10], rest: [30, 60], rir: '–',
       cue: 'Hands under shoulders, knees under hips. Gently brace and extend the opposite arm and leg without pelvic rotation or ' +
         'lumbar arching. Pause, return slowly, alternate. Reduce reach or move one limb at first if needed.' },
 
     // Not scheduled: swaps, alternatives and the machine fallback. Add from "Add exercise".
-    dblat: { name: 'Seated back-supported DB lateral raise', kind: 'std', db: true, sets: 3, reps: [12, 20], rest: [75, 120], rir: '1–3', alt: true,
-      cue: 'Swap for the lateral-raise machine.' },
-    rdraise: { name: 'Chest-supported rear-delt raise', kind: 'std', db: true, sets: 3, reps: [12, 20], rest: [75, 120], rir: '1–3', alt: true,
+    chestopt: { name: 'Machine chest press', kind: 'std', sets: 3, reps: [8, 12], rest: C, rir: '1–2', alt: true,
+      cue: 'Swap for bench press when it is unavailable; match that day\'s sets instead of adding volume.' },
+    dblat: { name: 'Seated back-supported DB lateral raise', kind: 'std', db: true, sets: 3, reps: [10, 15], rest: [75, 120], rir: '1–2', alt: true,
+      cue: 'Swap for the lateral-raise machine if the position is tolerated.' },
+    rdraise: { name: 'Chest-supported rear-delt raise', kind: 'std', db: true, sets: 3, reps: [10, 15], rest: [75, 120], rir: '1–2', alt: true,
       cue: 'Swap for reverse pec deck if getting into position is tolerable.' },
     bulgarian: { name: 'Bulgarian split squat', kind: 'uni', sets: 2, reps: [10, 12], rest: [90, 120], rir: '3+', alt: true,
       cue: 'Only after conventional split squats are comfortable. Low rear-foot elevation and support. Replaces a unilateral movement.' },
@@ -73,44 +75,38 @@
       cue: 'Machine fallback. Keep pelvis stable; avoid lumbar hyperextension or rocking.' },
     stepup: { name: 'Low-platform step-up', kind: 'uni', sets: 2, reps: [10, 12], rest: [90, 120], rir: '3+', alt: true,
       cue: 'Replaced by seated hip abduction in v1.4. Whole lead foot on a low, stable step; avoid pushing off the trailing leg.' },
-    abductor: { name: 'Hip abductor (fallback)', kind: 'std', sets: 2, reps: [12, 20], rest: [60, 90], rir: '1–2', alt: true,
-      cue: 'Machine fallback.' },
-    latextra: { name: 'Extra lateral raises (2nd exposure)', kind: 'std', sets: 2, reps: [12, 20], rest: [75, 120], rir: '1–3', alt: true,
-      cue: 'At least ~48 hours after Thursday. Not on Friday.' },
   };
 
   // sets: per-day set counts that differ from the exercise default
   const DAYS = [
-    { id: 'mon', dow: 1, name: 'Monday', title: 'Back A', emphasis: 'Lats, mid-back, rear delts, forearm grip',
-      goal: 'Primary back day. Choose supported or seated setups that do not aggravate your lumbar spine. ' +
-        'Heavy unsupported bent-over rows and deadlifts are not needed.',
-      warmup: 'Easy movement and gradual introductory sets as needed.',
-      ex: ['pullup', 'towel', 'row', 'sapd', 'rearfly', 'yraise'] },
-    { id: 'tue', dow: 2, name: 'Tuesday', title: 'Chest A + Core', emphasis: 'Chest and core stability',
-      goal: 'Main chest hypertrophy day, then the shorter core routine after lifting. Core rounds are submaximal: rest 30–60 s, ' +
+    { id: 'mon', dow: 1, name: 'Monday', title: 'Back + Lateral delts', emphasis: 'Lats, mid-back, forearm grip, lateral delts',
+      goal: 'Primary back day, with towel pull-ups after the other pulling to save your grip, then the first of two lateral-raise sessions.',
+      warmup: 'Walk or move easily 3–5 min, then gradual practice sets for the first exercise. 1–2 light sets before lateral raises if needed.',
+      ex: ['pullup', 'row', 'sapd', 'towel', 'latraise', 'yraise'], sets: { sapd: 2 } },
+    { id: 'tue', dow: 2, name: 'Tuesday', title: 'Chest + Calves + Core', emphasis: 'Chest, calves and core stability',
+      goal: 'Main chest day and calves, then the shorter core routine after lifting. Core rounds are submaximal: rest 30–60 s, ' +
         'stop the set if form slips.',
-      warmup: 'Easy movement and gradual introductory sets as needed.',
-      ex: ['bench', 'incdb', 'dbfly', 'chestopt', 'deadbug', 'birddog'], sets: { deadbug: 2, birddog: 2 } },
-    { id: 'wed', dow: 3, name: 'Wednesday', title: 'Lower body', emphasis: 'Unilateral legs, hamstrings, abductors, adductors, calves',
-      goal: 'Supported, symptom-tolerated unilateral work. About 3 RIR on unilateral moves, 2–3 s descent, no failure. ' +
+      warmup: 'Walk or move easily 3–5 min, then gradual practice sets for the first press.',
+      ex: ['bench', 'incdb', 'dbfly', 'calf', 'shpress', 'deadbug', 'birddog'], sets: { dbfly: 2, deadbug: 2, birddog: 2 } },
+    { id: 'wed', dow: 3, name: 'Wednesday', title: 'Lower body + Rear delts', emphasis: 'Split squats, hamstrings, hips, rear delts',
+      goal: 'Supported, symptom-tolerated split squats at 3+ RIR with a 2–3 s descent, then hamstring, hip and rear-delt work. ' +
         'No barbell squats, deadlifts or leg presses.',
       warmup: 'Walk 3–5 min, hip-flexor and ankle mobility if tolerated, then 1–2 easy bodyweight sets of supported split squats.',
-      ex: ['splitsq', 'revlunge', 'hipabd', 'legcurl', 'adductor', 'calf'] },
-    { id: 'thu', dow: 4, name: 'Thursday', title: 'Shoulders + Core', emphasis: 'Lateral and rear delts, longer core session',
-      goal: 'Lateral deltoid growth for shoulder width without unnecessary lumbar bracing, then the longer core routine after lifting. ' +
-        'Go to 4 core rounds each (Settings) only once 3 are consistently tolerated.',
-      warmup: 'Walk 3–5 min, 10–15 gentle unloaded shoulder raises, then 1–2 light warm-up sets.',
-      ex: ['latraise', 'revpec', 'shpress', 'deadbug', 'birddog'] },
-    { id: 'fri', dow: 5, name: 'Friday', title: 'Upper B: Chest + Back', emphasis: 'Second chest/back exposure, forearm grip',
-      goal: 'Full-volume second exposure; no core today. If you can\'t finish within 60 min without rushing, cut flys and/or ' +
-        'pulldowns to 2 sets, and drop the towel pull-up set if needed. Never shorten needed rest.',
-      warmup: 'Easy movement and gradual introductory sets as needed.',
-      ex: ['bench', 'incdb', 'dbfly', 'pullup', 'towel', 'row', 'sapd'] },
+      ex: ['splitsq', 'legcurl', 'hipabd', 'adductor', 'rearfly', 'yraise'] },
+    { id: 'thu', dow: 4, name: 'Thursday', title: 'Chest + Lateral delts + Core', emphasis: 'Second chest and lateral-delt session, longer core',
+      goal: 'Fewer pressing sets than Tuesday, then the second lateral-raise session. Finish lifting before the longer core routine.',
+      warmup: 'Walk or move easily 3–5 min, then gradual practice sets for the first press. 1–2 light sets before lateral raises if needed.',
+      ex: ['bench', 'incdb', 'dbfly', 'latraise', 'deadbug', 'birddog'], sets: { bench: 2, incdb: 2 } },
+    { id: 'fri', dow: 5, name: 'Friday', title: 'Back + Lower body + Rear delts', emphasis: 'Reverse lunges, back, forearm grip, rear delts',
+      goal: 'The longest day. Lunges go first at 3+ RIR so they don\'t get skipped. If you can\'t finish within 60 min without rushing rest, ' +
+        'trim a final isolation set or skip the towel set, and note it.',
+      warmup: 'Walk 3–5 min, hip-flexor and ankle mobility if tolerated, then 1–2 easy bodyweight sets of reverse lunges.',
+      ex: ['revlunge', 'pullup', 'row', 'sapd', 'towel', 'revpec'], sets: { pullup: 2 } },
   ];
 
   const PRECAUTION = 'Stop or modify any exercise that causes or increases radiating leg pain, tingling, numbness or weakness. ' +
     'Persistent or changing neurological symptoms merit clinical assessment. New bowel/bladder dysfunction or numbness around ' +
     'the saddle/groin area needs emergency evaluation.';
 
-  window.PLAN = { VERSION: '1.4', EX, DAYS, PRECAUTION };
+  window.PLAN = { VERSION: '1.5', EX, DAYS, PRECAUTION };
 })();
